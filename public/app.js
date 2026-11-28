@@ -57,7 +57,7 @@ const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function emptyState() {
-  return { version: 1, demo: false, classes: [], events: [], tasks: [],
+  return { version: 1, demo: false, classes: [], events: [], tasks: [], questions: [],
     master: { name: 'Mi máster', projects: [], notes: [], links: [] } };
 }
 
@@ -85,6 +85,11 @@ function demoState() {
     { id: uid(), title: 'Plantas y secciones a 1:100', cat: 'uni', kind: 'tarea', due: k(3), priority: 1, done: false, notes: '' },
     { id: uid(), title: 'Leer artículo para el seminario', cat: 'master', kind: 'estudio', due: k(6), priority: 0, done: false, notes: '' },
     { id: uid(), title: 'Comprar cartón pluma y cola', cat: 'personal', kind: 'tarea', due: '', priority: 0, done: false, notes: '' },
+  ];
+  s.questions = [
+    { id: uid(), text: '¿La maqueta tiene que incluir el entorno inmediato o solo el edificio?', subject: 'Proyectos III', cat: 'uni', context: 'Enunciado, apartado 3', answer: '', resolved: false, createdAt: Date.now() },
+    { id: uid(), text: '¿Cuándo se usa に y cuándo で para lugares?', subject: 'Japonés A2', cat: 'japones', context: 'Lección 11, ejercicio 4', answer: '', resolved: false, createdAt: Date.now() },
+    { id: uid(), text: '¿Se puede entregar el panel en horizontal?', subject: 'Seminario del máster', cat: 'master', context: '', answer: 'No: los paneles van en A1 vertical.', resolved: true, createdAt: Date.now() - 86400000 * 5, resolvedAt: Date.now() - 86400000 * 2 },
   ];
   s.master.projects = [
     { id: uid(), title: 'TFM — Vivienda colectiva', due: k(60), desc: 'Proyecto final del máster. Tutor: revisar en tutorías de los viernes.',
@@ -157,6 +162,11 @@ const sanitize = {
     priority: t.priority == 1 ? 1 : 0, notes: clean.str(t.notes, LIMIT.text), done: clean.bool(t.done),
     doneAt: Number.isFinite(t.doneAt) ? t.doneAt : null,
   },
+  question: q => q && typeof q === 'object' && clean.str(q.text, 500) && {
+    id: clean.id(q.id), text: clean.str(q.text, 500), subject: clean.str(q.subject), cat: clean.oneOf(q.cat, CAT_IDS, 'uni'),
+    context: clean.str(q.context, LIMIT.text), answer: clean.str(q.answer, LIMIT.text), resolved: clean.bool(q.resolved),
+    createdAt: Number.isFinite(q.createdAt) ? q.createdAt : Date.now(), resolvedAt: Number.isFinite(q.resolvedAt) ? q.resolvedAt : null,
+  },
   milestone: m => m && typeof m === 'object' && { id: clean.id(m.id), title: clean.str(m.title), date: clean.date(m.date), done: clean.bool(m.done) },
   project: p => p && typeof p === 'object' && {
     id: clean.id(p.id), title: clean.str(p.title), due: clean.date(p.due), desc: clean.str(p.desc, LIMIT.text),
@@ -174,6 +184,7 @@ function normalize(s) {
     classes: clean.list(s.classes, sanitize.class),
     events: clean.list(s.events, sanitize.event),
     tasks: clean.list(s.tasks, sanitize.task),
+    questions: clean.list(s.questions, sanitize.question),
     master: {
       name: clean.str(m.name) || 'Mi máster',
       projects: clean.list(m.projects, sanitize.project),
@@ -258,10 +269,10 @@ function startSync() {
   }).catch(err => { console.error('[Taller] no se pudo cargar la sincronización', err); syncStatusChanged('unavailable', null); });
 }
 
-let ui = { view: 'hoy', calMode: 'semana', selDay: null, taskStatus: 'pending', taskCat: 'all', uniStatus: 'pending', theme: 'auto', bg: 'grid' };
+let ui = { view: 'hoy', calMode: 'semana', selDay: null, taskStatus: 'pending', taskCat: 'all', uniStatus: 'pending', qStatus: 'pending', theme: 'auto', bg: 'grid' };
 try { Object.assign(ui, JSON.parse(localStorage.getItem(UI_KEY) || '{}')); } catch (e) {}
 ui.selDay = todayKey();
-const saveUI = () => { try { localStorage.setItem(UI_KEY, JSON.stringify({ view: ui.view, calMode: ui.calMode, taskStatus: ui.taskStatus, taskCat: ui.taskCat, uniStatus: ui.uniStatus, theme: ui.theme, bg: ui.bg })); } catch (e) {} };
+const saveUI = () => { try { localStorage.setItem(UI_KEY, JSON.stringify({ view: ui.view, calMode: ui.calMode, taskStatus: ui.taskStatus, taskCat: ui.taskCat, uniStatus: ui.uniStatus, qStatus: ui.qStatus, theme: ui.theme, bg: ui.bg })); } catch (e) {} };
 
 /* ---------------- Fondo de la página ---------------- */
 // La imagen propia se guarda solo en este dispositivo (no se sincroniza).
@@ -381,11 +392,13 @@ function agendaRow(it) {
     : it.kind === 'milestone' ? '<span class="tag solid">Hito</span>'
     : it.kind === 'task' ? `<span class="tag">${esc(it.sub)}</span>` : '';
   const sub = it.kind === 'class' ? it.sub : '';
+  const nq = it.kind === 'class' ? state.questions.filter(q => !q.resolved && normSubject(q.subject) === normSubject(it.title)).length : 0;
+  const qtag = nq ? `<span class="tag qtag">${nq} duda${nq === 1 ? '' : 's'}</span>` : '';
   return `<button class="row" data-cat="${it.cat}" data-open="${it.kind}:${it.id}">
     <span class="time">${it.kind === 'task' ? 'Para hoy' : timeLabel(it)}</span>
     <span class="bar"></span>
     <span class="body"><span class="title">${esc(it.title)}</span>
-      <span class="meta"><span>${esc(CAT_NAME[it.cat])}</span>${sub ? `<span>· ${esc(sub)}</span>` : ''}${tag}</span></span>
+      <span class="meta"><span>${esc(CAT_NAME[it.cat])}</span>${sub ? `<span>· ${esc(sub)}</span>` : ''}${tag}${qtag}</span></span>
   </button>`;
 }
 
@@ -425,7 +438,7 @@ function render() {
     b.classList.toggle('active', on);
     b.setAttribute('aria-current', on ? 'page' : 'false');
   });
-  const views = { hoy: renderHoy, calendario: renderCal, tareas: renderTasks, uni: renderUni, master: renderMaster };
+  const views = { hoy: renderHoy, calendario: renderCal, tareas: renderTasks, dudas: renderDudas, uni: renderUni, master: renderMaster };
   (views[ui.view] || renderHoy)();
   limitInputs(view);
 }
@@ -459,6 +472,10 @@ function renderHoy() {
   const tomorrow = itemsForDate(toKey(addDays(now, 1)));
   const tmr = [...tomorrow.allday.filter(i => i.kind !== 'task'), ...tomorrow.timed];
 
+  // Dudas pendientes de las asignaturas que tienen clase hoy
+  const todayClasses = new Set(timed.filter(i => i.kind === 'class').map(i => normSubject(i.title)));
+  const askToday = state.questions.filter(q => !q.resolved && todayClasses.has(normSubject(q.subject)));
+
   view.innerHTML = `
     ${state.demo ? `<div class="card" style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:8px 0 4px">
       <span style="font-size:14px"><b>Estás viendo datos de ejemplo.</b> <span style="color:var(--muted)">Explora la app y, cuando quieras, empieza con la agenda vacía.</span></span>
@@ -477,6 +494,9 @@ function renderHoy() {
           <div class="list">${tmr.length ? tmr.map(agendaRow).join('') : '<div class="empty">Nada programado.</div>'}</div></section>
       </div>
       <div class="stack">
+        ${askToday.length ? `<section class="card ask-today"><div class="card-head"><h2>Para preguntar hoy</h2><button class="btn ghost small" data-goto="dudas">Dudas ${ICON.right}</button></div>
+          ${groupQuestions(askToday).map(g => `<div class="group-label" data-cat="${g.cat}"><i class="dot"></i>${esc(g.name)}${g.next ? ` · ${esc(g.next.start)}` : ''}</div>${g.items.map(questionRow).join('')}`).join('')}
+        </section>` : ''}
         <section class="card"><div class="card-head"><h2>Próximas entregas</h2><span class="eyebrow">45 días</span></div>
           <div class="list">${deadlines.length ? deadlines.slice(0, 6).map(deadlineRow).join('') : '<div class="empty"><strong>Sin entregas a la vista</strong>Añádelas desde Uni o desde el calendario con el botón +.</div>'}</div></section>
         <section class="card"><div class="card-head"><h2>Tareas de hoy</h2><button class="btn ghost small" data-goto="tareas">Todas ${ICON.right}</button></div>
@@ -733,6 +753,161 @@ function uniRow(e) {
         ${e.notes ? `<span class="uni-notes">${esc(e.notes)}</span>` : ''}</span>
     </button>
   </div>`;
+}
+
+/* ---------------- Dudas para los profesores ----------------
+ * Cada duda va ligada a una asignatura (texto libre). Si coincide con el nombre
+ * de una clase del horario, la app sabe cuándo es la próxima clase y lo avisa. */
+const normSubject = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+// Próxima clase (en los próximos 14 días) de una asignatura, o null
+function nextClassFor(subject) {
+  const key = normSubject(subject);
+  if (!key) return null;
+  const classes = state.classes.filter(c => normSubject(c.title) === key);
+  if (!classes.length) return null;
+  const now = new Date();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  for (let d = 0; d < 14; d++) {
+    const k = toKey(addDays(now, d));
+    const di = dayIdx(parseKey(k));
+    const found = classes
+      .filter(c => c.days.includes(di) && !(c.from && k < c.from) && !(c.until && k > c.until))
+      .filter(c => d > 0 || toMin(c.end) > nowMin)
+      .sort((a, b) => toMin(a.start) - toMin(b.start))[0];
+    if (found) return { date: k, start: found.start, cls: found, days: d };
+  }
+  return null;
+}
+function nextClassLabel(n) {
+  if (!n) return '';
+  const day = n.days === 0 ? 'Hoy' : n.days === 1 ? 'Mañana' : cap(fmt(n.date, { weekday: 'short', day: 'numeric', month: 'short' }).replace('.', ''));
+  return `${day}, ${n.start}`;
+}
+// Asignaturas que se sugieren al escribir: clases del horario, proyectos del máster y las ya usadas
+function subjectSuggestions() {
+  const seen = new Map();
+  [...state.classes.map(c => c.title), ...state.master.projects.map(p => p.title), ...state.questions.map(q => q.subject)]
+    .filter(Boolean).forEach(t => { if (!seen.has(normSubject(t))) seen.set(normSubject(t), t); });
+  return [...seen.values()].sort((a, b) => a.localeCompare(b, 'es'));
+}
+const subjectDatalist = () => `<datalist id="subjectList">${subjectSuggestions().map(t => `<option value="${esc(t)}"></option>`).join('')}</datalist>`;
+// Categoría: la de la clase con ese nombre, si existe
+function catForSubject(subject, fallback = 'uni') {
+  const c = state.classes.find(x => normSubject(x.title) === normSubject(subject));
+  return c ? c.cat : fallback;
+}
+
+// Agrupa dudas por asignatura; primero las que tienen clase antes
+function groupQuestions(list) {
+  const groups = new Map();
+  for (const q of list) {
+    const key = normSubject(q.subject);
+    if (!groups.has(key)) groups.set(key, { key, name: q.subject || 'Sin asignatura', cat: q.cat, items: [], next: nextClassFor(q.subject) });
+    groups.get(key).items.push(q);
+  }
+  const when = g => g.next ? g.next.days * 1440 + toMin(g.next.start) : Infinity;
+  return [...groups.values()].sort((a, b) => (a.key === '') - (b.key === '') || when(a) - when(b) || a.name.localeCompare(b.name, 'es'));
+}
+
+function questionRow(q) {
+  return `<div class="task question ${q.resolved ? 'done' : ''}" data-cat="${q.cat}">
+    <button class="check ${q.resolved ? 'on' : ''}" data-toggle-q="${q.id}" aria-label="${q.resolved ? 'Marcar como pendiente' : 'Marcar como resuelta'}">${ICON.check}</button>
+    <div class="body" data-open="question:${q.id}" role="button" tabindex="0" aria-label="Editar duda: ${esc(q.text)}">
+      <div class="title">${esc(q.text)}</div>
+      ${q.context ? `<div class="meta"><span>${esc(q.context)}</span></div>` : ''}
+      ${q.resolved && q.answer ? `<div class="answer"><span class="eyebrow">Respuesta</span>${esc(q.answer)}</div>` : ''}
+    </div>
+  </div>`;
+}
+
+function questionGroupsHTML(list, { showNext = true } = {}) {
+  return groupQuestions(list).map(g => `<section class="card qgroup" data-cat="${g.cat}">
+      <div class="card-head">
+        <h2><i class="dot"></i>${esc(g.name)} <span class="count-pill">${g.items.length}</span></h2>
+        ${showNext && g.next ? `<span class="next-class ${g.next.days === 0 ? 'today' : ''}">Próxima clase: ${esc(nextClassLabel(g.next))}</span>` : ''}
+      </div>
+      ${g.items.map(questionRow).join('')}
+    </section>`).join('');
+}
+
+function renderDudas() {
+  const status = ui.qStatus === 'resolved' ? 'resolved' : 'pending';
+  const pending = state.questions.filter(q => !q.resolved);
+  const resolved = state.questions.filter(q => q.resolved).sort((a, b) => (b.resolvedAt || 0) - (a.resolvedAt || 0));
+
+  let body;
+  if (status === 'pending') {
+    body = pending.length ? `<div class="stack">${questionGroupsHTML(pending)}</div>`
+      : '<section class="card"><div class="empty"><strong>No tienes dudas pendientes</strong>Cuando te surja una pregunta en clase o estudiando, apúntala arriba con su asignatura.</div></section>';
+  } else {
+    body = `<label class="field search"><span class="sr-only">Buscar en las respuestas</span>
+        <input type="search" id="qSearch" placeholder="Buscar en dudas resueltas…" autocomplete="off" maxlength="100"></label>
+      <div id="qResolved" class="stack">${resolvedHTML(resolved, '')}</div>`;
+  }
+
+  view.innerHTML = `
+    <div class="view-head"><div><div class="eyebrow">Dudas para los profes</div><h1>${pending.length} por preguntar</h1></div></div>
+    <form class="quick-add card" id="quickQ" style="padding:10px">
+      <input type="text" name="text" placeholder="¿Qué quieres preguntar?" aria-label="Nueva duda" autocomplete="off" maxlength="500" required>
+      <input type="text" name="subject" list="subjectList" placeholder="Asignatura" aria-label="Asignatura" autocomplete="off" class="subject-input">
+      ${subjectDatalist()}
+      <button class="btn primary" type="submit">${ICON.plus} Apuntar</button>
+    </form>
+    <div class="toolbar">
+      <div class="chips">
+        <button class="chip ${status === 'pending' ? 'on' : ''}" data-qstatus="pending">Por preguntar</button>
+        <button class="chip ${status === 'resolved' ? 'on' : ''}" data-qstatus="resolved">Resueltas</button>
+      </div>
+      <p class="hint">Se ordenan por la próxima clase de cada asignatura.</p>
+    </div>
+    ${body}`;
+}
+function resolvedHTML(list, term) {
+  const t = normSubject(term);
+  const filtered = t ? list.filter(q => normSubject(`${q.text} ${q.answer} ${q.subject} ${q.context}`).includes(t)) : list;
+  if (!filtered.length) return `<section class="card"><div class="empty">${t ? 'Nada coincide con la búsqueda.' : 'Aquí se guardan las dudas resueltas con su respuesta, para repasarlas.'}</div></section>`;
+  return questionGroupsHTML(filtered, { showNext: false });
+}
+
+function openQuestionForm(q, preset = {}) {
+  const isNew = !q;
+  q = q || { text: '', subject: preset.subject || '', cat: preset.cat || 'uni', context: '', answer: '', resolved: false };
+  openModal({
+    title: isNew ? 'Nueva duda' : 'Duda',
+    body: `
+      ${field('Pregunta', `<textarea name="text" rows="3" maxlength="500" placeholder="¿Qué quieres preguntar?" required>${esc(q.text)}</textarea>`)}
+      ${field('Asignatura o profesor', `<input type="text" name="subject" list="subjectList" value="${esc(q.subject)}" placeholder="p. ej. Proyectos III" autocomplete="off">`)}
+      ${subjectDatalist()}
+      <p class="hint">Si coincide con el nombre de una clase de tu horario, verás cuándo es la próxima.</p>
+      ${segCats('cat', q.cat)}
+      ${field('Contexto (opcional)', `<textarea name="context" rows="2" placeholder="Tema, página, ejercicio, diapositiva…">${esc(q.context)}</textarea>`)}
+      ${field('Respuesta', `<textarea name="answer" rows="3" placeholder="Apunta aquí lo que te respondan">${esc(q.answer)}</textarea>`)}
+      <label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" name="resolved" ${q.resolved ? 'checked' : ''}> Resuelta</label>`,
+    onSave: d => {
+      const resolved = !!d.resolved;
+      const obj = { id: q.id || uid(), text: d.text, subject: d.subject, cat: d.cat, context: d.context, answer: d.answer, resolved,
+        createdAt: q.createdAt || Date.now(), resolvedAt: resolved ? (q.resolvedAt || Date.now()) : null };
+      if (isNew) state.questions.push(obj); else Object.assign(q, obj);
+      toast(isNew ? 'Duda apuntada' : 'Duda guardada');
+    },
+    onDelete: isNew ? null : () => { state.questions = state.questions.filter(x => x.id !== q.id); },
+  });
+}
+
+// Al marcar como resuelta se ofrece apuntar la respuesta
+function openResolve(q) {
+  openModal({
+    title: 'Duda resuelta',
+    saveLabel: 'Marcar como resuelta',
+    body: `<p class="question-quote">${esc(q.text)}</p>
+      ${field('¿Qué te respondieron? (opcional)', `<textarea name="answer" rows="4" placeholder="Apunta la respuesta para poder repasarla">${esc(q.answer)}</textarea>`)}`,
+    onSave: d => {
+      const x = state.questions.find(y => y.id === q.id);
+      if (x) Object.assign(x, { answer: d.answer, resolved: true, resolvedAt: Date.now() });
+      toast('Duda resuelta ✓');
+    },
+  });
 }
 
 function renderUni() {
@@ -1069,8 +1244,8 @@ function openMilestone(m, p) {
 
 function openChooser(preset = {}) {
   const opts = ui.view === 'master'
-    ? [['project', 'Proyecto del máster', 'Con hitos y fecha final'], ['note', 'Nota importante', 'Tutorías, criterios, formatos…'], ['link', 'Enlace', 'Campus, drive, bibliografía'], ['event', 'Entrega del máster', 'Aparece en el calendario']]
-    : [['event', 'Entrega, examen o evento', 'Un día concreto'], ['class', 'Horario fijo', 'Clases que se repiten cada semana'], ['task', 'Tarea o ejercicio', 'Para tu lista de tareas']];
+    ? [['project', 'Proyecto del máster', 'Con hitos y fecha final'], ['note', 'Nota importante', 'Tutorías, criterios, formatos…'], ['link', 'Enlace', 'Campus, drive, bibliografía'], ['event', 'Entrega del máster', 'Aparece en el calendario'], ['question', 'Duda para un profesor', 'Para preguntar en la próxima clase']]
+    : [['event', 'Entrega, examen o evento', 'Un día concreto'], ['class', 'Horario fijo', 'Clases que se repiten cada semana'], ['task', 'Tarea o ejercicio', 'Para tu lista de tareas'], ['question', 'Duda para un profesor', 'Para preguntar en la próxima clase']];
   openModal({
     title: preset.date ? `Añadir · ${cap(fmt(preset.date, { weekday: 'long', day: 'numeric', month: 'short' }))}${preset.start ? ' ' + preset.start : ''}` : 'Añadir',
     noFoot: true,
@@ -1087,6 +1262,7 @@ function openChooser(preset = {}) {
     if (k === 'project') openProjectForm();
     if (k === 'note') openNoteForm();
     if (k === 'link') openLinkForm();
+    if (k === 'question') openQuestionForm();
   }));
 }
 
@@ -1160,6 +1336,7 @@ function findOpen(spec) {
   if (kind === 'project') return openProjectForm(state.master.projects.find(x => x.id === id));
   if (kind === 'note') return openNoteForm(state.master.notes.find(x => x.id === id));
   if (kind === 'link') return openLinkForm(state.master.links.find(x => x.id === id));
+  if (kind === 'question') return openQuestionForm(state.questions.find(x => x.id === id));
   if (kind === 'milestone') {
     for (const p of state.master.projects) { const m = p.milestones.find(x => x.id === id); if (m) return openMilestone(m, p); }
   }
@@ -1245,6 +1422,15 @@ document.addEventListener('click', e => {
   }
   const sd = t.closest('[data-sel]'); if (sd) { ui.selDay = sd.dataset.sel; return render(); }
   const st = t.closest('[data-status]'); if (st) { ui.taskStatus = st.dataset.status; saveUI(); return render(); }
+  const tq = t.closest('[data-toggle-q]');
+  if (tq) {
+    const q = state.questions.find(x => x.id === tq.dataset.toggleQ);
+    if (!q) return;
+    if (!q.resolved) return openResolve(q);
+    q.resolved = false; q.resolvedAt = null; save(); render(); toast('Duda pendiente otra vez');
+    return;
+  }
+  const qs = t.closest('[data-qstatus]'); if (qs) { ui.qStatus = qs.dataset.qstatus; saveUI(); return render(); }
   const us = t.closest('[data-unistatus]'); if (us) { ui.uniStatus = us.dataset.unistatus; saveUI(); return render(); }
   const tc = t.closest('[data-tcat]'); if (tc) { ui.taskCat = tc.dataset.tcat; saveUI(); return render(); }
   const th = t.closest('[data-theme-set]');
@@ -1322,6 +1508,14 @@ document.addEventListener('click', e => {
   }
 });
 
+// Buscador de dudas resueltas: solo repinta la lista, para no perder el foco del campo
+document.addEventListener('input', e => {
+  if (e.target.id !== 'qSearch') return;
+  const box = document.getElementById('qResolved');
+  const resolved = state.questions.filter(q => q.resolved).sort((a, b) => (b.resolvedAt || 0) - (a.resolvedAt || 0));
+  if (box) box.innerHTML = resolvedHTML(resolved, e.target.value);
+});
+
 // Teclado: Enter o Espacio activan los elementos con role="button" que no son <button>
 document.addEventListener('keydown', e => {
   const el = e.target.closest && e.target.closest('[role="button"][data-open]');
@@ -1336,6 +1530,16 @@ document.addEventListener('submit', e => {
     if (!d.title.trim()) return;
     state.tasks.push({ id: uid(), title: d.title.trim(), cat: d.cat, kind: 'tarea', due: d.due, priority: 0, notes: '', done: false });
     save(); render(); $('#quickAdd input[name="title"]').focus(); toast('Tarea añadida');
+  }
+  if (f.id === 'quickQ') {
+    e.preventDefault();
+    const d = Object.fromEntries(new FormData(f));
+    const text = clean.str(d.text, 500), subject = clean.str(d.subject);
+    if (!text) return;
+    state.questions.push({ id: uid(), text, subject, cat: catForSubject(subject), context: '', answer: '', resolved: false, createdAt: Date.now() });
+    save(); render();
+    const inp = $('#quickQ input[name="subject"]'); if (inp) inp.value = subject;   // mantiene la asignatura para apuntar varias seguidas
+    $('#quickQ input[name="text"]').focus(); toast('Duda apuntada');
   }
   if (f.dataset.addMs) {
     e.preventDefault();
@@ -1373,6 +1577,7 @@ $('#menuBtn').addEventListener('click', openMenu);
 $('#syncBtn').addEventListener('click', openMenu);
 $('#fab').addEventListener('click', () => {
   if (ui.view === 'tareas') return openTaskForm(null, { cat: ui.taskCat !== 'all' ? ui.taskCat : undefined });
+  if (ui.view === 'dudas') return openQuestionForm();
   if (ui.view === 'uni') return openEventForm(null, { cat: 'uni', type: 'entrega' });
   openChooser(ui.view === 'calendario' ? { date: ui.selDay } : {});
 });

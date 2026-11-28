@@ -12,7 +12,7 @@ service cloud.firestore {
       let d = request.resource.data;
       return itemId.size() <= 60
         && d.keys().hasOnly(['col', 'data', 'o', 'updatedAt'])
-        && d.col in ['classes', 'events', 'tasks', 'projects', 'notes', 'links', 'meta']
+        && d.col in ['classes', 'events', 'tasks', 'questions', 'projects', 'notes', 'links', 'meta']
         && d.data is map
         && (!('o' in d) || d.o is int)
         && (!('updatedAt' in d) || d.updatedAt == request.time);

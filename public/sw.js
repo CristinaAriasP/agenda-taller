@@ -1,5 +1,5 @@
 // Service worker: permite abrir Taller sin conexión.
-const CACHE = 'taller-v4';
+const CACHE = 'taller-v5';
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'firebase-config.js', 'sync.bundle.js', 'icon.svg', 'manifest.webmanifest',
   'fonts/inter-latin-400-normal.woff2', 'fonts/inter-latin-500-normal.woff2', 'fonts/inter-latin-600-normal.woff2',
   'fonts/inter-latin-700-normal.woff2', 'fonts/jetbrains-mono-latin-400-normal.woff2', 'fonts/jetbrains-mono-latin-500-normal.woff2'];

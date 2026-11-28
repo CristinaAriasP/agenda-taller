@@ -109,7 +109,8 @@ a { color: inherit; }
     position: fixed; z-index: 30; left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom));
     margin: 0; justify-content: space-around; border-radius: 20px; padding: 6px; box-shadow: var(--shadow);
   }
-  .tab { flex-direction: column; gap: 2px; font-size: 11px; padding: 6px 4px; flex: 1; border-radius: 14px; }
+  .tab { flex-direction: column; gap: 2px; font-size: 10.5px; padding: 6px 2px; flex: 1; min-width: 0; border-radius: 14px; }
+  .tab span { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .tab svg { width: 20px; height: 20px; }
   #syncBtn:not([hidden]) { margin-left: auto; }
   #syncBtn:not([hidden]) + #menuBtn { margin-left: 0; }
@@ -361,6 +362,23 @@ dialog::backdrop { background: rgba(10,10,10,.4); backdrop-filter: blur(2px); }
 .hint { font-size: 12.5px; color: var(--muted); margin: 0; }
 .menu-list { display: grid; gap: 6px; }
 .menu-list .btn { justify-content: flex-start; width: 100%; padding: 11px 12px; }
+
+/* ---------- Dudas ---------- */
+.qgroup .card-head { flex-wrap: wrap; }
+.qgroup h2 { display: flex; align-items: center; gap: var(--space-2); }
+.count-pill { font-family: var(--mono); font-size: var(--text-xs); font-weight: 500; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 1px 7px; }
+.next-class { font-size: var(--text-sm); color: var(--muted); }
+.next-class.today { color: var(--c, var(--ink)); font-weight: 600; }
+.question .answer { margin-top: 6px; padding: 8px 10px; border-left: 3px solid var(--c, var(--line-strong)); background: var(--surface-2); border-radius: 0 8px 8px 0; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.question .answer .eyebrow { display: block; font-size: 10px; margin-bottom: 2px; }
+.task.question.done .title { text-decoration: none; }
+.question-quote { margin: 0; padding: 10px 12px; background: var(--surface-2); border-radius: 10px; font-weight: 500; overflow-wrap: anywhere; }
+.qtag { color: var(--ink); border-color: var(--line-strong); }
+.quick-add .subject-input { flex: 0 1 200px; min-width: 140px; }
+.field.search { margin-bottom: var(--space-3); }
+input[type="search"] { width: 100%; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 9px 11px; font-size: 15px; min-height: 40px; }
+.group-label .dot { margin-right: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* ---------- Texto legal ---------- */
 .legal { font-size: 14px; line-height: 1.55; }

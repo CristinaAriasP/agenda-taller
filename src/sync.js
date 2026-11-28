@@ -22,7 +22,7 @@ function stable(v) {
   return JSON.stringify(v ?? null);
 }
 
-const COLS = ['classes', 'events', 'tasks'];
+const COLS = ['classes', 'events', 'tasks', 'questions'];
 const MCOLS = ['projects', 'notes', 'links'];
 const UID_KEY = 'taller.syncUid';
 
